@@ -39,13 +39,15 @@ class Logger private constructor(
 
         private var _history = mutableListOf<HistoryItem>()
         val history: List<HistoryItem>
-            get() = _history
+            get() = synchronized(_history) { _history.toList() }
 
         fun addHistoryItem(item: HistoryItem) {
-            if (listOf(LevelType.INFO, LevelType.WARN, LevelType.ERROR).contains(item.level)) {
-                _history.add(item)
-                if (_history.size > Constants.LOG_HISTORY_MAX_SIZE) {
-                    _history = _history.takeLast(Constants.LOG_HISTORY_MAX_SIZE).toMutableList()
+            synchronized(_history) {
+                if (listOf(LevelType.INFO, LevelType.WARN, LevelType.ERROR).contains(item.level)) {
+                    _history.add(item)
+                    if (_history.size > Constants.LOG_HISTORY_MAX_SIZE) {
+                        _history = _history.takeLast(Constants.LOG_HISTORY_MAX_SIZE).toMutableList()
+                    }
                 }
             }
         }

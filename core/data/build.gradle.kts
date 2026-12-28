@@ -1,13 +1,13 @@
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.android)
-    alias(libs.plugins.compose)
     alias(libs.plugins.kotlin.serialization)
 }
 
 android {
     namespace = "top.yogiczy.mytv.core.data"
     compileSdk = libs.versions.compileSdk.get().toInt()
+    buildToolsVersion = "35.0.0"
 
     defaultConfig {
         minSdk = libs.versions.minSdk.get().toInt()
@@ -37,12 +37,10 @@ android {
 }
 
 dependencies {
-    implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.appcompat)
-    implementation(libs.androidx.activity.compose)
 
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization)
+    implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

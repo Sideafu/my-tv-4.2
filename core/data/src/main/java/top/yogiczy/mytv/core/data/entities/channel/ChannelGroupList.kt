@@ -1,11 +1,9 @@
 package top.yogiczy.mytv.core.data.entities.channel
 
-import androidx.compose.runtime.Immutable
 
 /**
  * 频道分组列表
  */
-@Immutable
 data class ChannelGroupList(
     val value: List<ChannelGroup> = emptyList(),
 ) : List<ChannelGroup> by value {

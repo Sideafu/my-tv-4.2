@@ -1,6 +1,9 @@
 package top.yogiczy.mytv.tv.utlis
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
 import com.koushikdutta.async.AsyncServer
 import com.koushikdutta.async.http.body.JSONObjectBody
 import com.koushikdutta.async.http.body.MultipartFormDataBody
@@ -24,73 +27,123 @@ import top.yogiczy.mytv.core.data.utils.Loggable
 import top.yogiczy.mytv.core.data.utils.Logger
 import top.yogiczy.mytv.core.util.utils.ApkInstaller
 import top.yogiczy.mytv.tv.R
-import top.yogiczy.mytv.tv.ui.material.Snackbar
-import top.yogiczy.mytv.tv.ui.material.SnackbarType
-import top.yogiczy.mytv.tv.ui.screens.videoplayer.VideoPlayerDisplayMode
 import top.yogiczy.mytv.tv.ui.utils.Configs
+import top.yogiczy.mytv.tv.ui.utils.VideoPlayerDisplayMode
 import java.io.File
+import java.io.OutputStream
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.net.SocketException
+import java.util.concurrent.atomic.AtomicBoolean
 
 object HttpServer : Loggable() {
     private const val SERVER_PORT = 10481
     private val uploadedApkFile = File(Globals.cacheDir, "uploaded_apk.apk")
         .apply { deleteOnExit() }
 
+    // 幂等启动：true 表示服务已启动（或正在启动），重复 start 直接返回。
+    private val started = AtomicBoolean(false)
+
+    // 保存 AsyncHttpServer 句柄，用于 stop()。
+    @Volatile
+    private var server: AsyncHttpServer? = null
+
+    // 保存 applicationContext，避免持有 Activity 引用；供主线程 Toast 使用。
+    @Volatile
+    private var appContext: Context? = null
+
     val serverUrl: String by lazy { "http://${getLocalIpAddress()}:${SERVER_PORT}" }
 
     fun start(context: Context) {
+        appContext = context.applicationContext
+
+        if (!started.compareAndSet(false, true)) {
+            log.i("设置服务已在运行，忽略重复启动")
+            return
+        }
+
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val server = AsyncHttpServer()
-                server.listen(AsyncServer.getDefault(), SERVER_PORT)
+                val srv = AsyncHttpServer()
+                srv.listen(AsyncServer.getDefault(), SERVER_PORT)
 
-                server.get("/") { _, response ->
+                // 启动期间被 stop() 回滚
+                if (!started.get()) {
+                    try {
+                        srv.stop()
+                    } catch (_: Exception) {
+                    }
+                    return@launch
+                }
+                server = srv
+
+                srv.get("/") { _, response ->
                     handleRawResource(response, context, "text/html", R.raw.web_push)
                 }
-                server.get("/web_push_css.css") { _, response ->
+                srv.get("/web_push_css.css") { _, response ->
                     handleRawResource(response, context, "text/css", R.raw.web_push_css)
                 }
-                server.get("/web_push_js.js") { _, response ->
+                srv.get("/web_push_js.js") { _, response ->
                     handleRawResource(response, context, "text/javascript", R.raw.web_push_js)
                 }
 
-                server.get("/api/info") { _, response ->
+                srv.get("/api/info") { _, response ->
                     handleGetInfo(response)
                 }
 
-                server.post("/api/iptv-source/push") { request, response ->
+                srv.post("/api/iptv-source/push") { request, response ->
                     handleIptvSourcePush(request, response)
                 }
 
-                server.post("/api/epg-source/push") { request, response ->
+                srv.post("/api/epg-source/push") { request, response ->
                     handleEpgSourcePush(request, response)
                 }
 
-                server.post("/api/video-player-user-agent/push") { request, response ->
+                srv.post("/api/video-player-user-agent/push") { request, response ->
                     handleVideoPlayerUserAgentPush(request, response)
                 }
 
-                server.get("/api/configs") { _, response ->
+                srv.get("/api/configs") { _, response ->
                     handleConfigsGet(response)
                 }
 
-                server.post("/api/configs") { request, response ->
+                srv.post("/api/configs") { request, response ->
                     handleConfigsPush(request, response)
                 }
 
-                server.post("/api/upload/apk") { request, response ->
+                srv.post("/api/upload/apk") { request, response ->
                     handleUploadApk(request, response, context)
                 }
 
                 log.i("设置服务已启动: $serverUrl")
             } catch (ex: Exception) {
+                started.set(false)
+                server = null
                 log.e("设置服务启动失败: ${ex.message}", ex)
-                launch(Dispatchers.Main) {
-                    Snackbar.show("设置服务启动失败", type = SnackbarType.ERROR)
-                }
+                showToast("设置服务启动失败")
             }
+        }
+    }
+
+    /**
+     * 停止设置服务。
+     *
+     * 说明：只调用 [AsyncHttpServer.stop] 停止 HTTP 监听与已建立连接，
+     * 不会停止共享的 [AsyncServer.getDefault]（它是全局单例，停止会影响其它异步任务）。
+     * 已知 androidasync 的 stop() 在部分版本可能存在未完全关闭监听 socket 的问题
+     * （参见 koush/AndroidAsync#351），因此以 [started] 标志作为幂等与重试的权威状态，
+     * 避免重复 listen。
+     */
+    fun stop() {
+        if (started.compareAndSet(true, false)) {
+            try {
+                server?.stop()
+            } catch (ex: Exception) {
+                log.w("设置服务停止失败: ${ex.message}", ex)
+            } finally {
+                server = null
+            }
+            log.i("设置服务已停止")
         }
     }
 
@@ -158,10 +211,12 @@ object HttpServer : Loggable() {
         }
 
         newIptvSource?.let {
+            // Configs 写入底层使用 SharedPreferences.apply()（内存立即可见、异步落盘、线程安全）
             Configs.iptvSourceList = IptvSourceList(Configs.iptvSourceList + it)
             Configs.iptvSourceCurrent = it
         }
 
+        showToast("配置已更新")
         wrapResponse(response).send("success")
     }
 
@@ -178,6 +233,7 @@ object HttpServer : Loggable() {
             Configs.epgSourceCurrent = it
         }
 
+        showToast("配置已更新")
         wrapResponse(response).send("success")
     }
 
@@ -190,6 +246,7 @@ object HttpServer : Loggable() {
 
         Configs.videoPlayerUserAgent = ua
 
+        showToast("配置已更新")
         wrapResponse(response).send("success")
     }
 
@@ -248,50 +305,60 @@ object HttpServer : Loggable() {
         request: AsyncHttpServerRequest,
         response: AsyncHttpServerResponse,
     ) {
-        val body = request.getBody<JSONObjectBody>().get()
-        val configs = Json.decodeFromString<AllSettings>(body.toString())
+        try {
+            val body = request.getBody<JSONObjectBody>().get()
+            val configs = Json.decodeFromString<AllSettings>(body.toString())
 
-        Configs.appBootLaunch = configs.appBootLaunch
-        Configs.appLastLatestVersion = configs.appLastLatestVersion
-        Configs.appAgreementAgreed = configs.appAgreementAgreed
-        Configs.debugShowFps = configs.debugShowFps
-        Configs.debugShowVideoPlayerMetadata = configs.debugShowVideoPlayerMetadata
-        Configs.debugShowLayoutGrids = configs.debugShowLayoutGrids
-        Configs.iptvLastChannelIdx = configs.iptvLastChannelIdx
-        Configs.iptvChannelChangeFlip = configs.iptvChannelChangeFlip
-        Configs.iptvSourceCurrent = configs.iptvSourceCurrent
-        Configs.iptvSourceList = configs.iptvSourceList
-        Configs.iptvSourceCacheTime = configs.iptvSourceCacheTime
-        Configs.iptvPlayableHostList = configs.iptvPlayableHostList
-        Configs.iptvChannelNoSelectEnable = configs.iptvChannelNoSelectEnable
-        Configs.iptvChannelFavoriteEnable = configs.iptvChannelFavoriteEnable
-        Configs.iptvChannelFavoriteListVisible = configs.iptvChannelFavoriteListVisible
-        Configs.iptvChannelFavoriteList = configs.iptvChannelFavoriteList
-        Configs.iptvChannelFavoriteChangeBoundaryJumpOut =
-            configs.iptvChannelFavoriteChangeBoundaryJumpOut
-        Configs.iptvChannelGroupHiddenList = configs.iptvChannelGroupHiddenList
-        Configs.iptvHybridMode = configs.iptvHybridMode
-        Configs.epgEnable = configs.epgEnable
-        Configs.epgSourceCurrent = configs.epgSourceCurrent
-        Configs.epgSourceList = configs.epgSourceList
-        Configs.epgRefreshTimeThreshold = configs.epgRefreshTimeThreshold
-        Configs.epgChannelReserveList = configs.epgChannelReserveList
-        Configs.uiShowEpgProgrammeProgress = configs.uiShowEpgProgrammeProgress
-        Configs.uiShowEpgProgrammePermanentProgress = configs.uiShowEpgProgrammePermanentProgress
-        Configs.uiShowChannelLogo = configs.uiShowChannelLogo
-        Configs.uiUseClassicPanelScreen = configs.uiUseClassicPanelScreen
-        Configs.uiDensityScaleRatio = configs.uiDensityScaleRatio
-        Configs.uiFontScaleRatio = configs.uiFontScaleRatio
-        Configs.uiTimeShowMode = configs.uiTimeShowMode
-        Configs.uiFocusOptimize = configs.uiFocusOptimize
-        Configs.uiScreenAutoCloseDelay = configs.uiScreenAutoCloseDelay
-        Configs.updateForceRemind = configs.updateForceRemind
-        Configs.updateChannel = configs.updateChannel
-        Configs.videoPlayerUserAgent = configs.videoPlayerUserAgent
-        Configs.videoPlayerLoadTimeout = configs.videoPlayerLoadTimeout
-        Configs.videoPlayerDisplayMode = configs.videoPlayerDisplayMode
+            Configs.appBootLaunch = configs.appBootLaunch
+            Configs.appLastLatestVersion = configs.appLastLatestVersion
+            Configs.appAgreementAgreed = configs.appAgreementAgreed
+            Configs.debugShowFps = configs.debugShowFps
+            Configs.debugShowVideoPlayerMetadata = configs.debugShowVideoPlayerMetadata
+            Configs.debugShowLayoutGrids = configs.debugShowLayoutGrids
+            Configs.iptvLastChannelIdx = configs.iptvLastChannelIdx
+            Configs.iptvChannelChangeFlip = configs.iptvChannelChangeFlip
+            Configs.iptvSourceCurrent = configs.iptvSourceCurrent
+            Configs.iptvSourceList = configs.iptvSourceList
+            Configs.iptvSourceCacheTime = configs.iptvSourceCacheTime
+            Configs.iptvPlayableHostList = configs.iptvPlayableHostList
+            Configs.iptvChannelNoSelectEnable = configs.iptvChannelNoSelectEnable
+            Configs.iptvChannelFavoriteEnable = configs.iptvChannelFavoriteEnable
+            Configs.iptvChannelFavoriteListVisible = configs.iptvChannelFavoriteListVisible
+            Configs.iptvChannelFavoriteList = configs.iptvChannelFavoriteList
+            Configs.iptvChannelFavoriteChangeBoundaryJumpOut =
+                configs.iptvChannelFavoriteChangeBoundaryJumpOut
+            Configs.iptvChannelGroupHiddenList = configs.iptvChannelGroupHiddenList
+            Configs.iptvHybridMode = configs.iptvHybridMode
+            Configs.epgEnable = configs.epgEnable
+            Configs.epgSourceCurrent = configs.epgSourceCurrent
+            Configs.epgSourceList = configs.epgSourceList
+            Configs.epgRefreshTimeThreshold = configs.epgRefreshTimeThreshold
+            Configs.epgChannelReserveList = configs.epgChannelReserveList
+            Configs.uiShowEpgProgrammeProgress = configs.uiShowEpgProgrammeProgress
+            Configs.uiShowEpgProgrammePermanentProgress = configs.uiShowEpgProgrammePermanentProgress
+            Configs.uiShowChannelLogo = configs.uiShowChannelLogo
+            Configs.uiUseClassicPanelScreen = configs.uiUseClassicPanelScreen
+            Configs.uiDensityScaleRatio = configs.uiDensityScaleRatio
+            Configs.uiFontScaleRatio = configs.uiFontScaleRatio
+            Configs.uiTimeShowMode = configs.uiTimeShowMode
+            Configs.uiFocusOptimize = configs.uiFocusOptimize
+            Configs.uiScreenAutoCloseDelay = configs.uiScreenAutoCloseDelay
+            Configs.updateForceRemind = configs.updateForceRemind
+            Configs.updateChannel = configs.updateChannel
+            Configs.videoPlayerUserAgent = configs.videoPlayerUserAgent
+            Configs.videoPlayerLoadTimeout = configs.videoPlayerLoadTimeout
+            Configs.videoPlayerDisplayMode = configs.videoPlayerDisplayMode
 
-        wrapResponse(response).send("success")
+            // 配置写入底层使用 SharedPreferences.apply()（线程安全），此处仅主线程 Toast 通知。
+            showToast("配置已更新")
+            wrapResponse(response).send("success")
+        } catch (ex: Exception) {
+            log.e("配置推送解析失败: ${ex.message}", ex)
+            wrapResponse(response).apply {
+                setContentType("application/json")
+                send("""{"success":false,"message":"invalid configs"}""")
+            }
+        }
     }
 
     private fun handleUploadApk(
@@ -301,34 +368,70 @@ object HttpServer : Loggable() {
     ) {
         val body = request.getBody<MultipartFormDataBody>()
 
-        val os = uploadedApkFile.outputStream()
         val contentLength = request.headers["Content-Length"]?.toLong() ?: 1
         var hasReceived = 0L
+        var os: OutputStream? = null
 
-        body.setMultipartCallback { part ->
-            if (part.isFile) {
-                body.setDataCallback { _, bb ->
-                    val byteArray = bb.allByteArray
-                    hasReceived += byteArray.size
-                    Snackbar.show(
-                        "正在接收文件: ${(hasReceived * 100f / contentLength).toInt()}%",
-                        leadingLoading = true,
-                        id = "uploading_apk",
-                    )
-                    os.write(byteArray)
+        try {
+            body.setMultipartCallback { part ->
+                if (part.isFile) {
+                    body.setDataCallback { _, bb ->
+                        val byteArray = bb.allByteArray
+                        hasReceived += byteArray.size
+                        showToast(
+                            "正在接收文件: ${(hasReceived * 100f / contentLength).toInt()}%",
+                        )
+                        if (os == null) os = uploadedApkFile.outputStream()
+                        os?.write(byteArray)
+                    }
                 }
             }
-        }
 
-        body.setEndCallback {
-            Snackbar.show("文件接收完成")
-            body.dataEmitter.close()
-            os.flush()
-            os.close()
-            ApkInstaller.installApk(context, uploadedApkFile.path)
-        }
+            body.setEndCallback {
+                var success = false
+                try {
+                    os?.flush()
+                    os?.close()
+                    os = null
+                    // 仅当确实收到文件数据时才视为上传完整并安装
+                    if (hasReceived > 0 && uploadedApkFile.length() > 0) {
+                        success = true
+                        showToast("文件接收完成")
+                        // API26 未知来源授权流程由 ApkInstaller 内部处理
+                        ApkInstaller.installApk(context, uploadedApkFile.path)
+                    } else {
+                        showToast("文件接收失败")
+                    }
+                } catch (ex: Exception) {
+                    log.e("上传文件处理失败: ${ex.message}", ex)
+                    showToast("文件接收失败")
+                } finally {
+                    if (!success) {
+                        try {
+                            os?.close()
+                        } catch (_: Exception) {
+                        }
+                        os = null
+                    }
+                }
+            }
 
-        wrapResponse(response).send("success")
+            wrapResponse(response).send("success")
+        } catch (ex: Exception) {
+            log.e("上传请求失败: ${ex.message}", ex)
+            try {
+                os?.close()
+            } catch (_: Exception) {
+            }
+            os = null
+            wrapResponse(response).send("error")
+        }
+    }
+
+    private fun showToast(message: String) {
+        Handler(Looper.getMainLooper()).post {
+            appContext?.let { Toast.makeText(it, message, Toast.LENGTH_SHORT).show() }
+        }
     }
 
     private fun getLocalIpAddress(): String {

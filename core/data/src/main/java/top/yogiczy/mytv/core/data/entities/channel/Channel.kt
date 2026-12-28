@@ -1,11 +1,9 @@
 package top.yogiczy.mytv.core.data.entities.channel
 
-import androidx.compose.runtime.Immutable
 
 /**
  * 频道
  */
-@Immutable
 data class Channel(
     /**
      * 频道名称

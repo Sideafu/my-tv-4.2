@@ -3,7 +3,6 @@ import com.android.build.gradle.internal.dsl.BaseAppModuleExtension
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
-    alias(libs.plugins.compose)
     alias(libs.plugins.kotlin.serialization)
 }
 
@@ -13,6 +12,7 @@ android {
 
     namespace = "top.yogiczy.mytv.tv"
     compileSdk = libs.versions.compileSdk.get().toInt()
+    buildToolsVersion = "35.0.0"
 
     defaultConfig {
         applicationId = "top.yogiczy.mytv.tv"
@@ -20,9 +20,6 @@ android {
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 2
         versionName = "2.2.7"
-        vectorDrawables {
-            useSupportLibrary = true
-        }
 
         ndk {
             abiFilters.addAll(listOf("armeabi-v7a", "arm64-v8a"))
@@ -51,9 +48,6 @@ android {
         jvmTarget = "1.8"
     }
 
-    buildFeatures {
-        compose = true
-    }
 
     packaging {
         resources {
@@ -72,48 +66,26 @@ android {
 }
 
 dependencies {
-    implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.appcompat)
-    implementation(platform(libs.androidx.compose.bom))
-    implementation(libs.androidx.ui.tooling.preview)
-    implementation(libs.androidx.compose.foundation.base)
-    implementation(libs.androidx.tv.material)
-    implementation(libs.androidx.lifecycle.runtime.ktx)
-    implementation(libs.androidx.lifecycle.viewmodel.compose)
-    implementation(libs.androidx.activity.compose)
-
     implementation(libs.kotlinx.serialization)
     implementation(libs.kotlinx.collections.immutable)
-    implementation(libs.androidx.material.icons.extended)
+    implementation(libs.kotlinx.coroutines.android)
 
-    // 播放器
-    val mediaSettingsFile = file("../../media/core_settings.gradle")
-    if (mediaSettingsFile.exists()) {
-        implementation(project(":media3:lib-exoplayer"))
-        implementation(project(":media3:lib-exoplayer-hls"))
-        implementation(project(":media3:lib-exoplayer-rtsp"))
-    } else {
-        implementation(libs.androidx.media3.exoplayer)
-        implementation(libs.androidx.media3.exoplayer.hls)
-        implementation(libs.androidx.media3.exoplayer.rtsp)
-    }
+    // 播放器（ExoPlayer2，API 19 可用）
+    implementation(libs.exoplayer)
+    implementation(libs.exoplayer.hls)
+    implementation(libs.exoplayer.rtsp)
 
     // 二维码
-    implementation(libs.qrose)
+    implementation(libs.zxing.core)
 
-    implementation(libs.coil.compose)
+    // 动态 X5 内核（不静态打包内核）
+    implementation(libs.tbssdk)
 
     implementation(libs.okhttp)
     implementation(libs.androidasync)
 
     implementation(project(":core:data"))
-    implementation(project(":core:designsystem"))
     implementation(project(":core:util"))
-    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
 
-    androidTestImplementation(platform(libs.androidx.compose.bom))
-    androidTestImplementation(libs.androidx.ui.test.junit4)
-    debugImplementation(libs.androidx.ui.tooling)
-    debugImplementation(libs.androidx.ui.test.manifest)
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 }

@@ -9,7 +9,6 @@ import top.yogiczy.mytv.core.data.entities.iptvsource.IptvSource
 import top.yogiczy.mytv.core.data.entities.iptvsource.IptvSourceList
 import top.yogiczy.mytv.core.data.utils.Constants
 import top.yogiczy.mytv.core.data.utils.SP
-import top.yogiczy.mytv.tv.ui.screens.videoplayer.VideoPlayerDisplayMode
 
 /**
  * 应用配置
@@ -437,5 +436,22 @@ object Configs {
                 return entries.firstOrNull { it.value == value } ?: SURFACE_VIEW
             }
         }
+    }
+}
+
+enum class VideoPlayerDisplayMode(
+    val label: String,
+    val value: Int,
+) {
+    ORIGINAL("原始", 0),
+    FILL("填充", 1),
+    CROP("裁剪", 2),
+    FOUR_THREE("4:3", 3),
+    SIXTEEN_NINE("16:9", 4),
+    WIDE("2.35:1", 5);
+
+    companion object {
+        fun fromValue(value: Int): VideoPlayerDisplayMode =
+            entries.firstOrNull { it.value == value } ?: ORIGINAL
     }
 }
