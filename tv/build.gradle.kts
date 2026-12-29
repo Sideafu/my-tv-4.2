@@ -20,6 +20,7 @@ android {
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 2
         versionName = "2.2.7"
+        multiDexEnabled = true
 
         ndk {
             abiFilters.addAll(listOf("armeabi-v7a", "arm64-v8a"))
@@ -88,4 +89,5 @@ dependencies {
     implementation(project(":core:util"))
 
     coreLibraryDesugaring(libs.desugar.jdk.libs)
+    implementation(libs.multidex)
 }

@@ -1,10 +1,10 @@
 package top.yogiczy.mytv.tv
 
-import android.app.Application
+import androidx.multidex.MultiDexApplication
 import com.tencent.smtt.sdk.QbSdk
 import top.yogiczy.mytv.core.data.AppData
 
-class MyTVApplication : Application() {
+class MyTVApplication : MultiDexApplication() {
     override fun onCreate() {
         super.onCreate()
 
