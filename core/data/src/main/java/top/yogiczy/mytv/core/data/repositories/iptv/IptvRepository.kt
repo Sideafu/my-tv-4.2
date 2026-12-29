@@ -35,10 +35,10 @@ class IptvRepository(
         try {
             val response = client.newCall(request).await()
 
-            if (!response.isSuccessful) throw Exception("${response.code}: ${response.message}")
+            if (!response.isSuccessful) throw Exception("${response.code()}: ${response.message()}")
 
             return withContext(Dispatchers.IO) {
-                response.body?.string() ?: ""
+                response.body()?.string() ?: ""
             }
         } catch (ex: Exception) {
             log.e("获取直播源失败", ex)

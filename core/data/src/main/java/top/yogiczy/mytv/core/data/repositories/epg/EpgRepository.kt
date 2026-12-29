@@ -148,7 +148,7 @@ private class EpgXmlRepository(
         try {
             val response = client.newCall(request).await()
 
-            if (!response.isSuccessful) throw Exception("${response.code}: ${response.message}")
+            if (!response.isSuccessful) throw Exception("${response.code()}: ${response.message()}")
 
             val fetcher = EpgFetcher.instances.first { it.isSupport(url) }
             return withContext(Dispatchers.IO) {

@@ -17,7 +17,7 @@ class XmlGzEpgFetcher : EpgFetcher {
     }
 
     override suspend fun fetch(response: Response) = withContext(Dispatchers.IO) {
-        val gzData = response.body!!.bytes()
+        val gzData = response.body()!!.bytes()
         val stringBuilder = StringBuilder()
         GZIPInputStream(ByteArrayInputStream(gzData)).use { gzipInputStream ->
             BufferedReader(InputStreamReader(gzipInputStream)).use { reader ->
