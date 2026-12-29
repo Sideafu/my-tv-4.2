@@ -6,9 +6,8 @@ import android.view.SurfaceView
 import android.view.TextureView
 import com.google.android.exoplayer2.C
 import com.google.android.exoplayer2.ExoPlayer
-import com.google.android.exoplayer2.ExoPlaybackException
 import com.google.android.exoplayer2.MediaItem
-import com.google.android.exoplayer2.PlaybackException
+import com.google.android.exoplayer2.PlaybackException as PlaybackError
 import com.google.android.exoplayer2.Player
 import com.google.android.exoplayer2.DefaultRenderersFactory
 import com.google.android.exoplayer2.source.ProgressiveMediaSource
@@ -73,13 +72,13 @@ class Exo2VideoPlayer(
             triggerIsPlayingChanged(isPlaying)
         }
 
-        override fun onPlayerError(error: ExoPlaybackException) {
-            if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+        override fun onPlayerError(error: PlaybackError) {
+            if (error.errorCode == PlaybackError.ERROR_CODE_BEHIND_LIVE_WINDOW) {
                 player.seekToDefaultPosition()
                 player.prepare()
                 return
             }
-            if (error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED &&
+            if (error.errorCode == PlaybackError.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED &&
                 !retriedAsProgressive
             ) {
                 retriedAsProgressive = true
