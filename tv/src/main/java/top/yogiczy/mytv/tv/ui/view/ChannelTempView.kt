@@ -358,18 +358,21 @@ class ChannelTempView(context: Context) : FrameLayout(context) {
         }.start()
     }
 
-    private fun loadBitmap(url: String): android.graphics.Bitmap? = try {
-        val connection = URL(url).openConnection() as HttpURLConnection
-        connection.connectTimeout = 3_000
-        connection.readTimeout = 3_000
-        connection.useCaches = false
-        if (connection.responseCode != 200) {
-            connection.disconnect()
-            return null
+    private fun loadBitmap(url: String): android.graphics.Bitmap? {
+        return try {
+            val connection = URL(url).openConnection() as HttpURLConnection
+            connection.connectTimeout = 3_000
+            connection.readTimeout = 3_000
+            connection.useCaches = false
+            if (connection.responseCode != 200) {
+                connection.disconnect()
+                null
+            } else {
+                connection.getInputStream().use { BitmapFactory.decodeStream(it) }
+            }
+        } catch (_: Exception) {
+            null
         }
-        connection.getInputStream().use { BitmapFactory.decodeStream(it) }
-    } catch (_: Exception) {
-        null
     }
 
     override fun onDetachedFromWindow() {

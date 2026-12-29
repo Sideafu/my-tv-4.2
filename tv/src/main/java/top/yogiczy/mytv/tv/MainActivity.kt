@@ -277,10 +277,11 @@ class MainActivity : Activity() {
             },
             onSwitchLine = { delta ->
                 val urls = currentChannel.urlList
-                if (urls.size <= 1) return@onSwitchLine
-                currentUrlIdx = (currentUrlIdx + delta + urls.size) % urls.size
-                currentPlaybackEpgProgramme = null
-                playCurrent()
+                if (urls.size > 1) {
+                    currentUrlIdx = (currentUrlIdx + delta + urls.size) % urls.size
+                    currentPlaybackEpgProgramme = null
+                    playCurrent()
+                }
             },
             onShowDisplayMode = {
                 videoPlayerControllerView.hide()

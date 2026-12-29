@@ -222,7 +222,7 @@ class SettingsView(
         )
     }
 
-    private fun appItems() = listOf(
+    private fun appItems(): List<Triple<String, String, () -> Unit>> = listOf(
         Triple("开机自启", onOff(Configs.appBootLaunch), {
             Configs.appBootLaunch = !Configs.appBootLaunch
             refresh()
@@ -273,7 +273,7 @@ class SettingsView(
         Triple("清除数据缓存", "直播源/节目单缓存", { clearDataCache() }),
     )
 
-    private fun epgItems() = listOf(
+    private fun epgItems(): List<Triple<String, String, () -> Unit>> = listOf(
         Triple("启用节目单", onOff(Configs.epgEnable), {
             Configs.epgEnable = !Configs.epgEnable
             refresh()
@@ -311,7 +311,7 @@ class SettingsView(
         return list
     }
 
-    private fun favoriteItems() = listOf(
+    private fun favoriteItems(): List<Triple<String, String, () -> Unit>> = listOf(
         Triple("收藏启用", onOff(Configs.iptvChannelFavoriteEnable), {
             Configs.iptvChannelFavoriteEnable = !Configs.iptvChannelFavoriteEnable
             refresh()
@@ -332,7 +332,7 @@ class SettingsView(
         }),
     )
 
-    private fun httpItems() = listOf(
+    private fun httpItems(): List<Triple<String, String, () -> Unit>> = listOf(
         Triple("HTTP请求重试次数", Constants.HTTP_RETRY_COUNT.toString(), {}),
         Triple("HTTP请求重试间隔时间", "${Constants.HTTP_RETRY_INTERVAL / 1000} 秒", {}),
     )
@@ -387,7 +387,7 @@ class SettingsView(
         }),
     )
 
-    private fun playerItems() = listOf(
+    private fun playerItems(): List<Triple<String, String, () -> Unit>> = listOf(
         Triple("User-Agent", Configs.videoPlayerUserAgent, {
             inputText("User-Agent", Configs.videoPlayerUserAgent) {
                 Configs.videoPlayerUserAgent = it
@@ -435,7 +435,7 @@ class SettingsView(
         }),
     )
 
-    private fun updateItems() = listOf(
+    private fun updateItems(): List<Triple<String, String, () -> Unit>> = listOf(
         Triple("更新通道", updateChannelLabel(Configs.updateChannel), {
             val options = arrayOf("stable", "beta")
             val labels = arrayOf("稳定版", "测试版")
@@ -454,7 +454,7 @@ class SettingsView(
         Triple("检查更新", updateSummary(), { checkOrDownloadUpdate() }),
     )
 
-    private fun debugItems() = listOf(
+    private fun debugItems(): List<Triple<String, String, () -> Unit>> = listOf(
         Triple("显示 FPS", onOff(Configs.debugShowFps), {
             Configs.debugShowFps = !Configs.debugShowFps
             refresh()
@@ -469,7 +469,7 @@ class SettingsView(
         }),
     )
 
-    private fun pushItems() = listOf(
+    private fun pushItems(): List<Triple<String, String, () -> Unit>> = listOf(
         Triple("设置服务地址", HttpServer.serverUrl, { openQr(HttpServer.serverUrl) }),
         Triple("查看二维码", "扫码打开设置页面", { openQr(HttpServer.serverUrl) }),
     )
